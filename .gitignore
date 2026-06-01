@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.dataset_cache.pkl
+today_holdings.txt
+predictions_*.csv
+*.out
+*.err

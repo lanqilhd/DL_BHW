@@ -1,0 +1,68 @@
+Device: cpu
+Building dataset...
+Loading 4956 stocks × 2521 days...
+  OHLCV 0/2521 (2s)
+  OHLCV 500/2521 (17s)
+  OHLCV 1000/2521 (27s)
+  OHLCV 1500/2521 (41s)
+  OHLCV 2000/2521 (55s)
+  OHLCV 2500/2521 (67s)
+  OHLCV: 68s
+  Building factors...
+  Factor 0/4956 (120s)
+  Factor 500/4956 (148s)
+  Factor 1000/4956 (175s)
+  Factor 1500/4956 (202s)
+  Factor 2000/4956 (229s)
+  Factor 2500/4956 (256s)
+  Factor 3000/4956 (281s)
+  Factor 3500/4956 (306s)
+  Factor 4000/4956 (331s)
+  Factor 4500/4956 (353s)
+  Factors done in 372s
+Test period: 20240422 ~ 20260525 (505 days)
+  Predicting 主板: 3002 stocks...
+  Predicting 创业板: 1339 stocks...
+  Predicting 科创板: 593 stocks...
+Daily IC...
+
+============================================================
+5.1 BASIC EVALUATION METRICS (Test Set)
+============================================================
+  IC Mean:              0.0705
+  IC Std:               0.0860
+  ICIR:                 0.8202
+  IC > 0 Ratio:         80.4%
+  Directional Accuracy: 0.4884
+  Valid IC Days:        504
+============================================================
+
+Simulating trading...
+  DEBUG day t=1957 (0): n_hold=20, daily_ret=4.13%, stock_rets=[10.0%, 10.0%, -4.0%, 4.0%, -1.0%]
+  DEBUG day t=1958 (1): n_hold=20, daily_ret=1.80%, stock_rets=[0.8%, -1.1%, 10.0%, 2.2%, -0.1%]
+  DEBUG day t=1959 (2): n_hold=20, daily_ret=0.82%, stock_rets=[0.9%, -6.3%, 1.4%, 4.8%, -2.0%]
+  DEBUG day t=1960 (3): n_hold=20, daily_ret=2.30%, stock_rets=[-0.9%, 6.7%, 6.6%, 5.0%, -0.1%]
+  DEBUG day t=1961 (4): n_hold=20, daily_ret=1.85%, stock_rets=[-3.6%, -3.5%, 4.4%, 0.6%, 4.8%]
+  Day 100/505 | Value=2.1043 | Daily ret=1.78%
+  Day 200/505 | Value=29.1220 | Daily ret=3.15%
+  Day 300/505 | Value=131.2270 | Daily ret=1.19%
+  Day 400/505 | Value=849.8782 | Daily ret=1.19%
+  Day 500/505 | Value=9227.4014 | Daily ret=3.95%
+
+============================================================
+5.2 BACKTEST TRADING RESULTS
+============================================================
+  Total Return:     1032984.12%
+  Annual Return:    10064.07%
+  Sharpe Ratio:     13.3196
+  Max Drawdown:     -6.24%
+  Daily Ret Mean:   1.8752%
+  Daily Ret Std:    2.2349%
+
+  --- 沪深300 ---
+  Total Return:     37.22%
+  Annual Return:    17.18%
+  Sharpe Ratio:     0.9519
+  Max Drawdown:     -15.66%
+  Alpha:            10046.90%
+============================================================
