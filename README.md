@@ -6,43 +6,127 @@
 
 ## 模型架构
 
-```
-StockMLP（ResNet MLP + Dataset Embedding）
+### 端到端流程
 
-输入: (B, n_feat)                  # 每只股票的特征向量 (284/285维)
-      ds_ids: (B,)                 # dataset id (0~29)
+```
+                        OHLCV 日频数据
+                             │
+              ┌──────────────┼──────────────┐
+              ▼              ▼              ▼
+      量价因子 (262维)   基本面 (11维)   资金流 (5维)
+      generate_factors()  metric/       moneyflow/
+              │              │              │
+              └──────┬───────┴──────┬───────┘
+                     │              │
+            ┌────────▼────────┐    ┌▼───────────────┐
+            │  极端分类器      │    │  LGB 回归模型    │
+            │  LGBMClassifier  │    │  LGBMRegressor  │
+            │  229维 → p_ext   │    │  229维 → 预测    │
+            └────────┬────────┘    └───────┬────────┘
+                     │                     │
+              拼接 p_ext               lgb_pred
+              (229→229+1)                   │
+                     │                     │
+                     ▼                     │
+    ┌────────────────────────────────┐     │
+    │         StockMLP               │     │
+    │  ResNet MLP + Dataset Embed    │     │
+    │  284维 + p_ext + 32嵌入 → 预测  │     │
+    └────────────────┬───────────────┘     │
+                     │                     │
+                 nn_pred                   │
+                     │                     │
+                     └──────┬──────────────┘
+                            │
+                    加权集成: (1-α)×NN + α×LGB
+                            │
+                            ▼
+                      最终预测收益率
+```
+
+### 1. 极端分类器 (`model_extreme.txt`)
+
+LightGBM 二分类器，标签为每日收益率 top 20%（正类）和 bottom 20%（负类）。
+
+```
+输入: 229维量价因子
+输出: p_ext ∈ [0, 1]  极端涨跌概率
+```
+
+| 参数 | 值 |
+|------|-----|
+| n_estimators | 200 |
+| max_depth | 7 |
+| learning_rate | 0.05 |
+| num_leaves | 127 |
+| subsample | 0.8 |
+| colsample_bytree | 0.8 |
+
+### 2. LGB 回归模型 (`model_lgb_reg.txt`)
+
+LightGBM 回归模型，直接预测次日收益率。
+
+```
+输入: 229维量价因子
+输出: 预测次日收益率
+```
+
+| 参数 | 值 |
+|------|-----|
+| n_estimators | 350 |
+| max_depth | 10 |
+| learning_rate | 0.01 |
+| num_leaves | 511 |
+| subsample | 0.8 |
+| colsample_bytree | 0.8 |
+| min_child_samples | 30 |
+
+### 3. StockMLP（ResNet MLP + Dataset Embedding）
+
+全特征神经网络，将 p_ext 拼接到特征末尾，再结合 Dataset Embedding 进行预测。
+
+```
+StockMLP 详细架构
+
+输入: (B, n_feat=284)              # 262因子 + 11基本面 + 5资金流 + 2相对强度 + 3市场状态
+    + p_ext (1维)                   # 极端分类器输出，拼接到末尾 → (B, 285)
+    + ds_ids: (B,)                  # dataset id (0~29)
         │
         ▼
   ds_ids → nn.Embedding(30, 32) → (B, 32)
         │              concat
         ▼
-  BatchNorm1d(n_feat + 32)
+  BatchNorm1d(317)                  # 285 + 32
         │
         ▼
-  InputProj: Linear → LayerNorm → GELU → Dropout(0.25)  → (B, 512)
+  InputProj: Linear(317, 512) → LayerNorm → GELU → Dropout(0.25)  → (B, 512)
         │
-        ▼
-  ResBlock ×4 ──────────────────────────────────────────┐
-  │  Linear(512, 512)                                   │
-  │  LayerNorm → GELU → Dropout(0.2)                     │
-  │  Linear(512, 512) → LayerNorm                       │
-  │  └── 残差连接 (x + block(x)) ───────────────────────┘
+        ├── ResBlock ×4 ───────────────────────────────────────┐
+        │     Linear(512, 512) → LayerNorm → GELU → Dropout(0.2)│
+        │     Linear(512, 512) → LayerNorm                      │
+        │     └── 残差连接 (x + block(x)) ─────────────────────┘
         │
         ▼
   Head: Linear(512, 1) → squeeze → (B,)  预测收益率
 ```
 
-### 极端分类器 p_ext
+| 参数 | 默认值 |
+|------|--------|
+| hidden | 512 |
+| depth | 4 |
+| dropout | 0.25 |
+| ds_embed_dim | 32 |
+| batch_size | 8192 |
 
-额外训练 LightGBM 二分类器，标签为每日收益率 top 20%（正）和 bottom 20%（负），输出概率 `p_ext` 作为额外特征拼入 StockMLP 输入，将特征维度从 284 提升至 285。
-
-### LightGBM 回归模型
-
-直接使用原始 229 维量价因子训练 LGBMRegressor，预测次日收益率。与 StockMLP 通过加权集成：
+### 4. 加权集成
 
 ```
-final_pred = (1 - α) × NN_pred + α × LGB_pred
+final_pred = (1 - α) × StockMLP_pred + α × LGB_pred
 ```
+
+- `α = 0`：纯 StockMLP
+- `α = 1`：纯 LGB
+- `α ∈ (0, 1)`：混合集成
 
 ## 特征工程
 
@@ -85,30 +169,6 @@ final_pred = (1 - α) × NN_pred + α × LGB_pred
 | 梯度裁剪 | clip_grad_norm=1.0 |
 | 早停 | patience=3，Val IC 不再提升时停止 |
 | 混合精度 | 默认启用 AMP |
-
-### 超参数
-
-| 参数 | 默认值 |
-|------|--------|
-| hidden | 512 |
-| depth | 4 |
-| dropout | 0.25 |
-| ds_embed_dim | 32 |
-| batch_size | 8192 |
-| epochs | 30 |
-| lr | 1e-4 |
-
-## LGB 模型参数
-
-| 参数 | 值 |
-|------|-----|
-| n_estimators | 350 |
-| max_depth | 10 |
-| learning_rate | 0.01 |
-| num_leaves | 511 |
-| subsample | 0.8 |
-| colsample_bytree | 0.8 |
-| min_child_samples | 30 |
 
 ## 评估指标
 
